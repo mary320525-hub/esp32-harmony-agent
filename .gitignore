@@ -1,0 +1,41 @@
+# ---- privacy: screenshots and UI trees contain personal data ----
+*.jpeg
+*.jpg
+*.png
+*.gif
+*.json
+!package.json
+!manifest.json
+
+# ---- large / binary assets (kept locally, never committed) ----
+*.bin
+*.exe
+*.zip
+*.7z
+*.mp4
+
+# ---- generated / transient ----
+_touch_action.py
+_type_tmp.py
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+
+# ---- local configuration / secrets ----
+.env
+config.local.*
+*.local
+screen.jpeg
+verify.json
+
+# ---- OS / editor ----
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# ---- allow the docs/examples that are deliberately JSON ----
+!docs/*.json
