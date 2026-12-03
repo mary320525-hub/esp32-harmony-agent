@@ -39,3 +39,6 @@ Desktop.ini
 
 # ---- allow the docs/examples that are deliberately JSON ----
 !docs/*.json
+
+# ---- vetted on-device evidence screenshots (privacy-screened manually) ----
+!docs/screenshots/*.jpeg
