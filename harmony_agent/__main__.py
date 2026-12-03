@@ -90,6 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     expect.add_argument("--exact", action="store_true")
 
     sub.add_parser("stop", help="release input")
+    sub.add_parser("probe", help="check whether the phone still drains HID reports")
 
     run = sub.add_parser("run", help="run a goal with a vision model (task loop)")
     run.add_argument("task", help="the goal, in natural language")
@@ -217,6 +218,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "stop":
             _print(dev.stop())
             return 0
+
+        if args.command == "probe":
+            open_now = dev.board.status()
+            probed = dev.board.probe() if open_now else None
+            _print({"hid_open": open_now, "probe": probed,
+                    "verdict": ("host is draining reports"
+                                if probed and probed["live"] else
+                                "no host listening (cable out, suspended, or board idle)")})
+            return 0 if probed and probed["live"] else 1
 
         return 2
     except (ActionError, HdcError, ProviderError) as exc:

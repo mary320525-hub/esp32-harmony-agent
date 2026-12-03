@@ -289,8 +289,29 @@ def wake_unlock(digits):
     key("ENTER")
 
 
-def diag(n=3):
-    """Probe whether BOTH IN endpoints are being drained by the host."""
+def probe(timeout_ms=300):
+    """True only when the host is really draining both IN endpoints.
+
+    ``is_open()`` keeps returning True after the cable is pulled: the device
+    stays "configured" until something resets it, so it cannot answer
+    "is the phone still attached?". A short-timeout report can: ``send_report``
+    returns False when nobody polls the endpoint (measured 2026-12-03:
+    attached -> True/0ms, unplugged -> False and busy stays True).
+    """
+    t, k = _need()
+    tb = bytearray(6)
+    tb[0] = 0
+    tb[1] = 1
+    tb[2] = 660 & 0xFF
+    tb[3] = (660 >> 8) & 0xFF
+    tb[4] = 1000 & 0xFF
+    tb[5] = (1000 >> 8) & 0xFF
+    ok_touch = t.send_report(tb, timeout_ms)
+    ok_kbd = k.send_report(bytearray(8), timeout_ms)
+    return (ok_touch, ok_kbd)
+
+
+def diag(n=3):    """Probe whether BOTH IN endpoints are being drained by the host."""
     t, k = _need()
     print("open t/k:", t.is_open(), k.is_open())
     tb = bytearray(6)

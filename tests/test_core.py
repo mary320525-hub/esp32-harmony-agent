@@ -232,6 +232,23 @@ class HdcFailureDetectionTests(unittest.TestCase):
         self.assertFalse(Hdc._looks_failed("Connect OK"))
 
 
+class BoardProbeParsingTests(unittest.TestCase):
+    """The probe line is what distinguishes 'attached' from 'stale is_open'."""
+
+    def test_parses_both_true(self):
+        from harmony_agent.board import parse_probe  # noqa: PLC0415
+        self.assertEqual(parse_probe("PROBE (True, True)"), (True, True))
+
+    def test_parses_mixed(self):
+        from harmony_agent.board import parse_probe  # noqa: PLC0415
+        self.assertEqual(parse_probe("garbage\nPROBE (False, True)\n"), (False, True))
+
+    def test_rejects_noise(self):
+        from harmony_agent.board import parse_probe  # noqa: PLC0415
+        self.assertIsNone(parse_probe("Traceback ..."))
+        self.assertIsNone(parse_probe(""))
+
+
 class ConfigTests(unittest.TestCase):
     def test_overrides_win_and_no_network_is_needed(self):
         cfg = Config(hdc="h", target="1.2.3.4:5", com="COM1", python="p",

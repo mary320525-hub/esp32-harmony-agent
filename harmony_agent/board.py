@@ -22,6 +22,15 @@ from typing import Iterable
 from .repl import RawRepl, ReplError
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+_PROBE_RE = re.compile(r"PROBE\s*\(?\s*(True|False)\s*,\s*(True|False)\s*\)?")
+
+
+def parse_probe(text: str) -> tuple[bool, bool] | None:
+    """Parse ``PROBE (True, False)`` printed by the board module."""
+    match = _PROBE_RE.search(text or "")
+    if not match:
+        return None
+    return match.group(1) == "True", match.group(2) == "True"
 
 
 class BoardError(RuntimeError):
@@ -118,6 +127,24 @@ class Board:
         except BoardError:
             return False
         return "ALIVE True" in out
+
+    def probe(self) -> dict[str, bool] | None:
+        """Ask the board whether the host is actually draining both endpoints.
+
+        ``status()`` alone cannot tell an attached phone from a pulled cable,
+        because ``is_open()`` stays True after an unplug. This does a real
+        round trip and costs ~0ms when the phone is there.
+        """
+        try:
+            out = self.exec(f"import {self.module} as m; print('PROBE', m.probe())",
+                            timeout=8)
+        except BoardError:
+            return None
+        parsed = parse_probe(out)
+        if parsed is None:
+            return None
+        return {"touch": parsed[0], "keyboard": parsed[1],
+                "live": parsed[0] and parsed[1]}
 
     def release(self) -> None:
         try:

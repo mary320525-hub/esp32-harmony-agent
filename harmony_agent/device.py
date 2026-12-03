@@ -77,10 +77,21 @@ class Device:
 
     # ------------------------------------------------------------------ channels
     def hid_ready(self, refresh: bool = False) -> bool:
+        """Whether input should go through the board.
+
+        ``is_open()`` alone is not trustworthy (it stays True after the cable is
+        pulled), so a real endpoint probe decides. When the phone is reachable
+        over HDC but the cable is out, actions fall back to uitest instead of
+        silently disappearing into a dead USB endpoint.
+        """
         if self.input_mode == "hdc":
             return False
         if self._hid_ready is None or refresh:
-            self._hid_ready = self.board.ensure()
+            if not self.board.ensure():
+                self._hid_ready = False
+            else:
+                probed = self.board.probe()
+                self._hid_ready = True if probed is None else bool(probed["live"])
         return self._hid_ready
 
     def status(self) -> dict[str, Any]:
@@ -104,10 +115,18 @@ class Device:
         info["board_reachable"] = self.board.ping()
         if info["board_reachable"]:
             info["hid_open"] = self.board.ensure()
-            self._hid_ready = info["hid_open"]
+            probed = self.board.probe() if info["hid_open"] else None
+            info["hid_live"] = probed["live"] if probed else None
+            if probed is not None:
+                info["hid_endpoints"] = {"touch": probed["touch"],
+                                         "keyboard": probed["keyboard"]}
+            self._hid_ready = bool(probed["live"]) if probed else info["hid_open"]
         else:
             info["hid_open"] = False
+            info["hid_live"] = False
             self._hid_ready = False
+        info["input_effective"] = "hid" if self._hid_ready else (
+            "hdc" if info.get("phone_alive") else "none")
         info["transport"] = self.board.last_transport
         info["observation"] = self.observation.to_dict(include_elements=False) \
             if self.observation else None

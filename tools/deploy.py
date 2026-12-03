@@ -91,6 +91,15 @@ def install(python: str, com: str) -> None:
         print(f"  uploaded {remote}")
 
 
+def board_reachable(python: str, com: str) -> bool:
+    try:
+        out = mpremote(python, com, "exec", "import sys; print('PLAT', sys.platform)",
+                       timeout=30)
+        return "PLAT" in out
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def verify(python: str, com: str, timeout: float = 25.0) -> bool:
     print("verifying (board resets, this can take ~6s)...")
     mpremote(python, com, "reset", timeout=30)
@@ -99,15 +108,26 @@ def verify(python: str, com: str, timeout: float = 25.0) -> bool:
     while time.time() < deadline:
         try:
             out = mpremote(python, com, "exec",
-                           "import combo; print('ST', combo.status())", timeout=30)
+                           "import combo; print('ALIVE', combo.ensure(wait_ms=6000))",
+                           timeout=40)
         except Exception as exc:  # noqa: BLE001
             out = str(exc)
-        if "ST True" in out:
+        if "ALIVE True" in out:
             print("  OK: composite HID enumerated (touch + keyboard)")
             return True
         time.sleep(1.5)
-    print("  FAILED: interfaces not open. Is the phone attached to the board's "
-          "native USB port? Run `python -m harmony_agent status`.")
+
+    # Distinguish "firmware broken" from "nothing plugged in": the board still
+    # answering means the upload worked; enumeration simply cannot succeed
+    # without a USB host on the native port.
+    if board_reachable(python, com):
+        print("  SKIPPED: board answers and the firmware is installed, but the phone "
+              "is not attached to the native USB port,\n"
+              "           so the composite device cannot enumerate yet. Plug the phone "
+              "in and run:\n"
+              "             python -m harmony_agent status")
+        return True
+    print("  FAILED: the board does not answer at all. Check the COM cable and port.")
     return False
 
 

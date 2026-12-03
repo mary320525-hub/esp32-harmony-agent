@@ -190,6 +190,8 @@ python tools/mcp_smoke.py          # initialize / tools/list / status / observe 
 | `hdc ... failed: Not match target` | 跨进程的 tconn 失效。库已在每次调用内重连；手工排查时 `hdc tconn <t> -remove` 再 `hdc tconn <t>` |
 | `phone_alive: false` | 手机锁屏太久/无线调试掉了/地址变了 → 解锁手机，`status --target 新地址` |
 | `hid_open: false` | 手机没插在板子的原生 USB 口，或板子被别的程序占了串口 |
+| `hid_open: true` 但怎么点都没反应 | `is_open()` 在**拔线之后仍然是 true**（陈旧状态）。跑 `python -m harmony_agent probe`：`send_report` 返回 `False` 就是主机没在取报告（线拔了 / 端点挂起）。`status` 里的 `input_effective` 显示实际生效的通道 |
+| `input_effective: hdc` | 板子在手、但手机没插在板子上 → 动作自动改走 `uitest uiInput`。这是**正常降级**，不是故障 |
 | `board repl failed` | 串口被 mpremote 占用（部署时会）；或板子没上电 → 关掉其它占用进程 |
 | 动作 `ok:true` 但界面没变 | 正常现象：输入已送达≠界面响应。看 `screen_kind`，锁屏态 HID 会被系统忽略 |
 | `observe` 超时 | 无线调试静默掉线；库内部已重试 3 次，仍失败就重新配网 |

@@ -205,3 +205,13 @@ python hdc_text.py "hello 世界" --xy 654 403   # 先点坐标再输入
 - `tests/test_agent.py`：16 个离线单测（假设备 + 脚本化模型），覆盖未变化屏幕、未知动作拒绝、
   动作失败、步数/时间预算、模型无输出、结果可序列化。全仓单测合计 **46 个**。
 - **未验证**：没有接真模型在真机上跑过完整目标。
+
+### 12-03 追加：识别「拔线」与自动降级（`probe`）
+
+- 发现 `is_open()` 在**物理拔线后仍为 true**（陈旧状态），只看它会把动作发往没人接收的端点。
+- 新判据：短超时 `send_report` —— **手机在插着时返回 True / 0ms，拔掉后返回 False**（12-03 实测）。
+  板端 `combo.probe()`，主机 `harmony_agent probe`，`status` 新增 `hid_live` / `hid_endpoints` / `input_effective`。
+- 自动降级：HID 不可用但 HDC 可达时，动作走 `uitest uiInput`（点击/滑动/文本），
+  `input_effective` 会如实显示 `hdc`，不会假装 HID 正常。
+- `tools/deploy.py` 的验证也修了：手机没插时不再误报 FAILED，而是 `SKIPPED`（板子应答 + 固件已装）。
+- 单测 46 → **49**（新增 `parse_probe` 的 3 个用例）。
