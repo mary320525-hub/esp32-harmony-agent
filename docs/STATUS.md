@@ -194,3 +194,14 @@ python hdc_text.py "hello 世界" --xy 654 403   # 先点坐标再输入
 2. 分辨率参数化：描述符里 1320×2232 仍硬编码
 3. 备忘录 7 步改写成真正的自动任务（当前 selftest 只做翻页与内容断言，不碰 App）
 4. 锁屏链路：有意留给人（不保存、不自动输入 PIN）
+
+### 12-03 追加：任务循环骨架（provider + runner）
+
+- `harmony_agent/provider.py`：OpenAI 兼容的视觉端点（纯 urllib，无 SDK）；JSON 解析容忍
+  代码围栏/前后废话/尾逗号；API key 只从环境变量读，报错中打码。
+- `harmony_agent/agent.py`：`Runner` 循环 —— 观察 → 模型出一个动作 → 校验 → 执行 → 再观察，
+  把「屏幕有没有变」喂回模型；有步数预算与时间预算；结束（含异常）一定 `stop`。
+- CLI：`python -m harmony_agent run "<目标>" --max-steps 15 --budget 300`。
+- `tests/test_agent.py`：16 个离线单测（假设备 + 脚本化模型），覆盖未变化屏幕、未知动作拒绝、
+  动作失败、步数/时间预算、模型无输出、结果可序列化。全仓单测合计 **46 个**。
+- **未验证**：没有接真模型在真机上跑过完整目标。

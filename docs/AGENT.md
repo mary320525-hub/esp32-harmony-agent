@@ -196,7 +196,43 @@ python tools/mcp_smoke.py          # initialize / tools/list / status / observe 
 
 ---
 
-## 10. 诚实的边界
+## 10. 任务循环（模型驱动，可选）
+
+前面所有命令都是「人给一步、机器走一步」。想让它自己跑完一个目标：
+
+```powershell
+$env:HARMONY_MODEL_BASE_URL = "https://你的端点/v1"
+$env:HARMONY_MODEL          = "支持看图的模型名"
+$env:HARMONY_API_KEY        = "sk-..."        # 只放环境变量，不落盘
+python -m harmony_agent run "在备忘录里新建一条，内容写 测试 OK"
+```
+
+循环逻辑（`harmony_agent/agent.py`）：
+
+```
+observe → 模型只回一个 JSON 动作 → 校验（类型合法 + 绑定当前观察）→ 执行
+        → 再 observe → 把「屏幕到底有没有变」喂回模型 → 直到 done / fail / 预算耗尽
+```
+
+安全边界：
+
+- 模型只能选 `tap / long_press / swipe / text / key / home / notify / wait / done / fail`
+- 未知动作在**碰手机之前**就被拒绝，且一定会 `stop`
+- 默认 15 步 / 300 秒预算，超了就以 `max_steps` / `budget_exceeded` 结束
+- 密钥只从环境变量读；报错信息里的 key 会被打码成 `<redacted>`
+
+离线自测（不需要模型、也不需要手机）：
+
+```powershell
+python -m unittest tests.test_agent -v      # 假设备 + 脚本化模型
+```
+
+**状态**：骨架完成、16 个单测覆盖（含"未变化屏幕"、"未知动作拒绝"、"预算耗尽"、"模型给不出动作"），
+但**还没接真模型在真机上跑过**——这是下一步，也是最需要真机的一段。
+
+---
+
+## 11. 诚实的边界
 
 **已验证**（HarmonyOS 7.0.0.115 / VOL-AL00 / API 26）：
 
@@ -207,7 +243,8 @@ python tools/mcp_smoke.py          # initialize / tools/list / status / observe 
 
 **未验证 / 没做**：
 
-- 视觉兜底（VLM 看截图出坐标）——接口留了（`include_image`），模型层没接
+- 任务循环的**真机**验证：`run` 的骨架已就位（provider + runner + 16 个离线单测），
+  但还没接真模型在手机上跑过完整目标
 - 多机、多分辨率（描述符里的 1320×2232 仍是硬编码，换机要改 `board/combo.py` 两处）
 - 锁屏自动解锁（有意不做）
 - 长任务循环、重试策略、预算控制（`esp32-android-agent` 有，我们还没有）

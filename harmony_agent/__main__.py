@@ -13,6 +13,7 @@ from . import __version__
 from .config import load
 from .device import ActionError, Device
 from .hdc import HdcError
+from .provider import ProviderError
 
 
 def _device(args) -> Device:
@@ -89,6 +90,15 @@ def build_parser() -> argparse.ArgumentParser:
     expect.add_argument("--exact", action="store_true")
 
     sub.add_parser("stop", help="release input")
+
+    run = sub.add_parser("run", help="run a goal with a vision model (task loop)")
+    run.add_argument("task", help="the goal, in natural language")
+    run.add_argument("--max-steps", type=int, default=15)
+    run.add_argument("--budget", type=float, default=300.0, help="wall-clock seconds")
+    run.add_argument("--base-url", default="", help="override HARMONY_MODEL_BASE_URL")
+    run.add_argument("--model", default="", help="override HARMONY_MODEL")
+    run.add_argument("--max-elements", type=int, default=120)
+
     sub.add_parser("mcp", help="run the MCP stdio server")
     return parser
 
@@ -115,6 +125,25 @@ def main(argv: list[str] | None = None) -> int:
                                "input_mode": dev.input_mode},
                     "status": dev.status()})
             return 0
+
+        if args.command == "run":
+            import os  # noqa: PLC0415
+
+            from .agent import Runner  # noqa: PLC0415
+            from .provider import OpenAICompatProvider  # noqa: PLC0415
+
+            if args.base_url or args.model:
+                provider = OpenAICompatProvider(
+                    base_url=args.base_url, model=args.model,
+                    api_key=os.environ.get("HARMONY_API_KEY", ""))
+            else:
+                provider = OpenAICompatProvider.from_env()
+            runner = Runner(dev, provider, max_steps=args.max_steps,
+                            budget_s=args.budget, max_elements=args.max_elements,
+                            logger=lambda message: print(message, file=sys.stderr))
+            outcome = runner.run(args.task)
+            _print(outcome.to_dict())
+            return 0 if outcome.ok else 1
 
         if args.command == "observe":
             obs = dev.observe(include_image=not args.no_image)
@@ -190,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         return 2
-    except (ActionError, HdcError) as exc:
+    except (ActionError, HdcError, ProviderError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

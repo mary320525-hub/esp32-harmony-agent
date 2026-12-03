@@ -98,6 +98,7 @@ python -m harmony_agent observe --limit 40      # 截图 + 控件树，带观察
 python -m harmony_agent tap --text 备忘录        # 按文字点，不用猜坐标
 python -m harmony_agent expect "全部备忘"        # 内容断言，退出码 0/1
 python -m harmony_agent mcp                     # 起 MCP 服务，交给 agent
+python -m harmony_agent run "在备忘录里新建一条"  # 接上视觉模型，让模型自己跑（需先配模型）
 ```
 
 三条规矩（这是它比裸脚本可靠的原因）：
