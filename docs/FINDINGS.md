@@ -240,3 +240,28 @@ reset=0 ctrl=0 open=0   ← 手机根本没看见板子 = 物理层问题（线/
 - 需要 micropython-lib 的 `usb-device` / `usb-device-hid` / `usb-device-keyboard` / `usb-device-mouse`；官方包**没有**顶层 `usb/__init__.py`，需自建空文件
 - 双口分工是整套方案的基础：改 USB 设备身份不会让 COM 口失联
 - `mpremote run` 会软复位并清空 runtime USB 接口；常驻要写进 `boot.py`
+
+---
+
+## 14. 锁屏 AOD 探测校正（12-03）
+
+- **AOD 态 USB 并没有挂起**：发出触摸报告后等 250ms 再查，
+  `busy_after_250ms=False`，主机正常取走报告。昨天「首帧后 busy=True」
+  是发完瞬间就查的假象。锁屏操作失败的根因不是端点堵塞。
+- **真正的坑是观察速度**：锁屏/AOD 会在几秒内超时回到熄屏显示。
+  分步发指令（每次重枚举数秒）+ 截图（HDC 建连数秒）会把中间状态
+  「密码盘已出现」错过，截图永远是暗屏，容易误判成手势无效。
+- 用户肉眼观测到密码盘出现过，证实手势链路上滑有效，但没等输密码就超时。
+- **方法论**：锁屏链路的验证必须「一次调用跑到底，终点落在稳定状态」
+  （解锁成功 = 桌面，不会超时），而不是中途截图取证。
+- `uitest uiInput keyEvent Enter` 在鸿蒙上**不是合法参数**，
+  keyEvent 只接受 `keyID/Back/Home/Power`，回车要用 `keyEvent 66`
+  或板端 HID 键盘的 ENTER。
+
+## 15. HDC 文本直注：中文输入的最优解（12-03）
+
+- `uitest uiInput text "<文本>"` 在**当前焦点**直接注入，中文/英文/数字/
+  符号混合一次成功，实测 `复合设备V2 mixed-OK 2026` 内容级断言 PASS。
+- 对比 HID 拼音路线：需要 `pinyin+候选数字` 同一次枚举、逐词输入、
+  纯 ASCII 还会被 IME 吃掉。HDC 通道没有这些限制，应作为日常输入首选；
+  HID 键盘保留给「不依赖调试通道」的场景。
