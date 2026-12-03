@@ -100,6 +100,15 @@ def board_reachable(python: str, com: str) -> bool:
         return False
 
 
+def module_imports(python: str, com: str) -> tuple[bool, str]:
+    """A broken upload looks exactly like 'no phone attached' unless we check."""
+    try:
+        out = mpremote(python, com, "exec", "import combo; print('IMPORT_OK')", timeout=30)
+        return "IMPORT_OK" in out, out.strip()[-400:]
+    except Exception as exc:  # noqa: BLE001
+        return False, str(exc)[-400:]
+
+
 def verify(python: str, com: str, timeout: float = 25.0) -> bool:
     print("verifying (board resets, this can take ~6s)...")
     mpremote(python, com, "reset", timeout=30)
@@ -117,12 +126,19 @@ def verify(python: str, com: str, timeout: float = 25.0) -> bool:
             return True
         time.sleep(1.5)
 
+    # Distinguish "nothing plugged in" from "uploaded code is broken".
+    importable, detail = module_imports(python, com)
+    if not importable:
+        print("  FAILED: combo.py does not import on the board:\n           "
+              + detail.replace("\n", "\n           "))
+        return False
+
     # Distinguish "firmware broken" from "nothing plugged in": the board still
     # answering means the upload worked; enumeration simply cannot succeed
     # without a USB host on the native port.
     if board_reachable(python, com):
-        print("  SKIPPED: board answers and the firmware is installed, but the phone "
-              "is not attached to the native USB port,\n"
+        print("  SKIPPED: board answers, combo.py imports, but the phone is not "
+              "attached to the native USB port,\n"
               "           so the composite device cannot enumerate yet. Plug the phone "
               "in and run:\n"
               "             python -m harmony_agent status")

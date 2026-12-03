@@ -311,7 +311,8 @@ def probe(timeout_ms=300):
     return (ok_touch, ok_kbd)
 
 
-def diag(n=3):    """Probe whether BOTH IN endpoints are being drained by the host."""
+def diag(n=3):
+    """Probe whether BOTH IN endpoints are being drained by the host."""
     t, k = _need()
     print("open t/k:", t.is_open(), k.is_open())
     tb = bytearray(6)
