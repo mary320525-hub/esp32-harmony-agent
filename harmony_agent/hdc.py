@@ -72,11 +72,9 @@ class Hdc:
         return list(args)
 
     @staticmethod
-    def _looks_failed(text: str, code: int) -> bool:
+    def _looks_failed(text: str) -> bool:
         low = text.lower()
-        if any(marker in low for marker in _FAIL_MARKERS):
-            return True
-        return False
+        return any(marker in low for marker in _FAIL_MARKERS)
 
     def connect(self, force_remove: bool = True) -> bool:
         """(Re)establish the wireless link inside this process."""
@@ -96,7 +94,7 @@ class Hdc:
                 self.connect()
             code, out = self._exec(self._targs(*args), timeout=timeout)
             last = out
-            if not self._looks_failed(out, code):
+            if not self._looks_failed(out):
                 return out
             self._connected = False
             if attempt < retries:

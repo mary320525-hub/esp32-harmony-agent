@@ -243,6 +243,33 @@ class UiTree:
             return None
         return max(candidates, key=lambda e: (e.depth, -e.area))
 
+    def actionable(self, element: Element, max_ratio: float = 6.0,
+                   levels: int = 3) -> Element:
+        """Resolve a label to the control that actually accepts a tap.
+
+        HarmonyOS marks the icon/slot container ``clickable`` but leaves the
+        Text node inside it un-marked, and tapping a label's edge or its
+        surroundings misses (docs/FINDINGS.md #17). Walking up to the nearest
+        clickable ancestor - refusing ancestors that are absurdly larger than
+        the label, which would be a whole list row - reproduces what a human
+        does when aiming at an icon.
+        """
+        current = element
+        for _ in range(levels):
+            if current.clickable:
+                return current
+            if current.parent is None:
+                break
+            parent = self.get(current.parent)
+            if parent is None:
+                break
+            if parent.clickable:
+                if current.area == 0 or parent.area <= current.area * max_ratio:
+                    return parent
+                return current
+            current = parent
+        return current
+
     def all_text(self) -> list[str]:
         return [e.text for e in self.elements if e.text]
 

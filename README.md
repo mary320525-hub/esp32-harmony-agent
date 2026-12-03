@@ -85,6 +85,35 @@ python host/verify.py "全部备忘" "hello123"
 
 ---
 
+## 让 AI 接管（agent 层）
+
+上面是「一条命令一个动作」的工具。要让 agent 自己跑
+**看 → 判断 → 动手 → 再验证**，用 `harmony_agent`——它把眼和手封成一套有约束的协议，
+并对外暴露 MCP，Codex / Claude Code / DSH 都能直接接管这台手机。
+
+```powershell
+python -m pip install -e .                      # 只多依赖 pyserial
+python -m harmony_agent status                  # 链路体检（手机 + 板子 + 通道）
+python -m harmony_agent observe --limit 40      # 截图 + 控件树，带观察编号
+python -m harmony_agent tap --text 备忘录        # 按文字点，不用猜坐标
+python -m harmony_agent expect "全部备忘"        # 内容断言，退出码 0/1
+python -m harmony_agent mcp                     # 起 MCP 服务，交给 agent
+```
+
+三条规矩（这是它比裸脚本可靠的原因）：
+
+1. 每次观察有编号，**元素编号只在这一次观察内有效**；
+2. 一个动作必须绑定当前观察，过期/复用/旧编号一律拒绝；
+3. 动作返回 `ok` 只代表「输入已送达」，界面是否变化必须**再观察验证**。
+
+实测（HarmonyOS 7 / VOL-AL00）：真机验收 11/11 通过、单测 30 个、MCP 往返 5/5；
+命令往返从 2.4s 降到 0.015s（常驻 REPL 会话，设备只枚举一次）。
+
+协议细节、MCP 工具表、配置项、排查表、以及「哪些还没验证」都在
+[`docs/AGENT.md`](docs/AGENT.md)。真机自检：`python tools/selftest.py`。
+
+---
+
 ## 目录
 
 ```
@@ -94,10 +123,24 @@ docs/
   STATUS.md          当前状态、里程碑时间线、当前卡点、下一步
   FINDINGS.md        技术结论与踩坑全记录（本项目最值钱的部分）
   SETUP.md           环境搭建与接线
+  AGENT.md           agent 层：协议、CLI、MCP 接入、诚实的边界
+  recipes/           单个场景的操作配方（如微信文件传输助手）
 board/               烧进 / 拷进 ESP32 的内容
   combo.py           复合 HID 设备模块（触摸屏 + 键盘）
+  boot.py            开机初始化复合设备（插上手机即成为 HID）
+  main.py            空壳入口，把 REPL 留给主机
   lib/usb/device/    MicroPython USB HID 库
-host/                PC 侧工具（下指令、抓屏、断言）
+harmony_agent/       agent 层（Python 包，无第三方依赖，除 pyserial）
+  config.py          配置：参数 > 环境变量 > 文件 > 自动发现
+  hdc.py             眼：截图 / 控件树 / uitest 兜底，带重连与产物校验
+  repl.py            手：常驻 MicroPython raw REPL 会话
+  board.py           手：HID 动作封装（tap/swipe/type/key）
+  uitree.py          控件树模型：元素寻址、屏幕状态识别
+  device.py          观察 → 动作 → 再观察（编号、过期、单次使用）
+  mcp_server.py      MCP stdio 服务（status/observe/action/stop）
+host/                PC 侧单项工具（下指令、抓屏、断言）
+tools/               部署 / 真机自检 / MCP 自检
+tests/               单测（不需要手机和板子）
 experiments/         历史实验脚本，WIP，仅供追溯
 ```
 
@@ -106,12 +149,15 @@ experiments/         历史实验脚本，WIP，仅供追溯
 ## 已知限制（诚实说明）
 
 1. **锁屏 / AOD 态下 USB HID 被挂起**。已复核钉死：亮屏态两个中断端点 `send=True elapsed=0ms` 完全不堵；锁屏/AOD 态「第一帧后 `busy=True` 全堵死」——手机停止轮询端点。实操口诀：遇到「没反应」先跑 `python host/comboctl.py diag`，busy=True 就是手机没收，别调手势参数。锁屏下先用 HDC `keyEvent Power` 唤醒（环境准备）。
-2. **每次命令都会重新枚举 USB**（mpremote 连接会重置板内状态），这会清空输入法的拼音组合区——所以拼音和选词数字必须同一次调用（见上）。根治方案是写进板内 `boot.py` 常驻，尚未做。
+2. ~~每次命令都会重新枚举 USB~~ → **agent 层已解决**：`harmony_agent` 用常驻 REPL 会话，设备只枚举一次，
+   拼音组合区也不再被清空（见 `FINDINGS.md` #18）。`host/comboctl.py` 这类老脚本仍然是一条命令一次枚举。
 3. **纯 ASCII 会被拼音模式吃掉**（`wbcombo` → 「我不聪明博」）。要原样 ASCII 需切输入法英文模式（未验证）。
-4. `dumpLayout` 坐标在页面滚动后有偏移；桌面图标要点**容器中心**。
+4. `dumpLayout` 坐标在页面滚动后有偏移；桌面图标要点**容器中心**（`harmony_agent` 的元素寻址已自动上溯可点容器）。
 5. 一次性丢键监控已加入 `combo.type_text`（`failed:` 字样），但 HID 报告层没有重传机制。
+6. **agent 层还没有视觉兜底**：目前靠控件树，`include_image` 已预留但没接视觉模型；
+   也没有多分辨率支持（描述符里 1320×2232 是硬编码）。
 
-详见 `docs/STATUS.md` 与 `docs/FINDINGS.md`（17 条实机结论）。
+详见 `docs/STATUS.md`、`docs/FINDINGS.md`（18 条实机结论）与 `docs/AGENT.md`。
 
 ---
 

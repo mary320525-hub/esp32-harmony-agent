@@ -90,6 +90,9 @@ dev.init(t, k, builtin_driver=False,
 
 ## 5. mpremote 每次连接都会重置板内状态
 
+> **12-03 更正**：这一条的推论「写进 `boot.py` 就能常驻」是错的，见第 18 条。
+> 真正解法是保持一条常驻 raw REPL 会话，已在 `harmony_agent/repl.py` 实现。
+
 实测：
 
 ```
@@ -265,3 +268,24 @@ reset=0 ctrl=0 open=0   ← 手机根本没看见板子 = 物理层问题（线/
 - 对比 HID 拼音路线：需要 `pinyin+候选数字` 同一次枚举、逐词输入、
   纯 ASCII 还会被 IME 吃掉。HDC 通道没有这些限制，应作为日常输入首选；
   HID 键盘保留给「不依赖调试通道」的场景。
+
+---
+
+## 18. mpremote 每次连接都会软复位：boot.py 不能解决重枚举（12-03 复核）
+
+实测（同一块板、同一个 COM9，两次独立进程）：
+
+```
+mpremote connect COM9 exec "wb_probe = 4242; print('set', wb_probe)"   → set 4242
+mpremote connect COM9 exec "print('get', wb_probe)"                    → NameError: name 'wb_probe' isn't defined
+```
+
+结论：**每个 mpremote 进程都是一次新会话，板内全局变量不跨连接**。因此：
+
+- 第 5 条的「把初始化写进 `boot.py` 就能常驻、避免重枚举」**不成立**：`boot.py` 只在真正上电/软复位时执行，
+  之后每次 `mpremote connect` 又会复位一次，`combo._t` 每次都是 `None`，于是仍然每条命令重枚举一步。
+- 真正解法是**保持一条不关的 raw REPL 会话**（`harmony_agent/repl.py`，自实现 MicroPython raw REPL 协议，
+  只用 pyserial）。设备只枚举一次，后续命令都在同一个解释器里跑。
+  实测每条命令往返 **2.4s → 0.015s**，并且第 14 条的 IME 拼音组合区不再被清空（同一次会话里可以分多条命令输入）。
+- `boot.py` 仍保留，但作用变了：只对「板子单独上电、主机不参与」的场景有意义（插上手机即成为 HID 设备）。
+- 副作用：常驻会话会占住串口，部署（`mpremote fs cp`）和其它占用同一 COM 的程序需要先释放。

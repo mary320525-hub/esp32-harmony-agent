@@ -22,10 +22,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .board import Board, BoardError
+from .board import Board
 from .config import Config, remember_target
-from .hdc import Hdc, HdcError, jpeg_size
-from .uitree import Element, UiTree, norm_to_px, px_to_norm
+from .hdc import Hdc, jpeg_size
+from .uitree import UiTree, norm_to_px
 
 _ASCII_KEYS = {"ENTER": "ENTER", "TAB": "TAB", "ESC": "ESC", "SPACE": "SPACE",
                "BACKSPACE": "BACKSPACE", "DELETE": "DELETE", "LEFT": "LEFT",
@@ -115,9 +115,8 @@ class Device:
         return info
 
     def available_actions(self) -> list[str]:
-        hid = self.board is not None and (self._hid_ready is not False)
         actions = ["observe", "tap", "swipe", "text", "key", "wait", "stop"]
-        if hid:
+        if self._hid_ready is not False:
             actions += ["long_press", "home", "notify", "scroll"]
         return actions
 
@@ -183,16 +182,22 @@ class Device:
     def _resolve_point(self, obs: Observation, spec: dict[str, Any]) -> tuple[int, int, str]:
         if spec.get("element") is not None:
             element = obs.tree.require(int(spec["element"]))
-            center = element.center
+            target = obs.tree.actionable(element)
+            center = target.center
             if center is None:
                 raise ActionError(f"element {element.eid} has no bounds")
-            return center[0], center[1], f"element {element.eid} ({element.label[:24]})"
+            note = f"element {element.eid}"
+            if target.eid != element.eid:
+                note += f" -> clickable container {target.eid}"
+            return center[0], center[1], f"{note} ({element.label[:24]})"
         if spec.get("text") is not None:
             element = obs.tree.one(text=str(spec["text"]))
-            center = element.center
+            target = obs.tree.actionable(element)
+            center = target.center
             if center is None:
                 raise ActionError(f"element {element.eid} has no bounds")
-            return center[0], center[1], f'text "{spec["text"]}" -> element {element.eid}'
+            return (center[0], center[1],
+                    f'text "{spec["text"]}" -> element {target.eid}')
         if "x" in spec and "y" in spec:
             space = str(spec.get("space") or "normalized").lower()
             if space in ("normalized", "norm", "0-1000"):
@@ -328,15 +333,3 @@ class Device:
                 handle.write(json.dumps(record, ensure_ascii=False) + "\n")
         except OSError:
             pass
-
-
-def element_at(tree: UiTree, x: int, y: int) -> Element | None:
-    return tree.at(x, y)
-
-
-def to_normalized(element: Element, width: int, height: int) -> dict[str, int] | None:
-    center = element.center
-    if center is None:
-        return None
-    nx, ny = px_to_norm(center[0], center[1], width, height)
-    return {"x": nx, "y": ny}

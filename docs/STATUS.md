@@ -1,6 +1,6 @@
 # 项目状态 / 验收标准 / 下一步
 
-最后更新：2026-12-02
+最后更新：2026-12-03
 
 ## 一句话现状
 
@@ -143,3 +143,54 @@ python hdc_text.py "hello 世界" --xy 654 403   # 先点坐标再输入
 | 日期 | 事件 |
 |---|---|
 | 12-02 | 项目发布至 GitHub 公开仓库，作者签名与 LICENSE 均为 mary320525-hub |
+
+---
+
+## 12-03 下午：agent 层落地（`harmony_agent`）
+
+### 新增
+
+- `harmony_agent/`：`config` / `hdc` / `repl` / `board` / `uitree` / `device` / `mcp_server` / CLI
+- `tools/deploy.py`（部署板端，自动备份 + `--restore` 还原）、`tools/selftest.py`（真机验收）、`tools/mcp_smoke.py`（MCP 自检）
+- `tests/test_core.py`：30 个单测，**不需要手机也不需要板子**
+- `docs/AGENT.md`：协议、CLI、MCP 接入、排查表、诚实的边界
+
+### 关键更正（推翻旧结论）
+
+- 第 5 条推论「写进 `boot.py` 就能常驻、避免重枚举」**不成立**：实测每个 `mpremote` 进程都会软复位，
+  板内全局变量不跨连接（`FINDINGS.md` #18）。
+- 换成**常驻 raw REPL 会话**（`harmony_agent/repl.py`，自实现协议）：命令往返 **2.4s → 0.015s**，
+  设备只枚举一次，且第 14 条的 IME 拼音组合区跨命令保留。
+
+### 板端改动
+
+- `board/boot.py`：开机初始化复合设备（等 5s，失败不阻塞启动）
+- `board/main.py`：改成空壳，让 REPL 留给主机
+- `board/combo.py`：新增 `status()` / `ensure()` / `release()`；`init()` 增加 `wait_ms`
+- 部署前自动备份原固件到 `.board-backup/<时间戳>/`（含原调光灯项目的 `config.json`，已 gitignore），
+  `python tools/deploy.py --restore` 可一键还原
+
+### 验收结果（12-03 实机）
+
+| 项目 | 结果 |
+|---|---|
+| `python -m unittest discover -s tests` | **30 passed** |
+| `python tools/selftest.py` | **11/11 PASS，16.2s**（HarmonyOS 7.0.0.115 / VOL-AL00 / API 26） |
+| `python tools/mcp_smoke.py` | **5/5 replies OK**（initialize / tools/list / status / observe / stop） |
+| 观察耗时 | dumpLayout ≈ 2.3s；含截图 ≈ 3.5s |
+| 动作耗时 | HID 滑动 0.4s；单条命令往返 0.015s |
+
+### 新能力
+
+- **观察编号**：60s 过期、单次使用、必须是当前观察，动作带错编号直接拒绝
+- **元素寻址**：按编号或按文字定位，并自动上溯到可点容器（`FINDINGS` #17）
+- **归一化坐标** 0..1000，换分辨率不用改脚本
+- **屏幕状态识别**：`lockscreen` / `lockscreen-pin` / `home` / `app`（按系统组件 id 推断，不看像素）
+- **无板子降级**：`--input hdc` 全部走 `uitest uiInput`
+
+### 仍未做（下一步优先级）
+
+1. 视觉兜底（VLM）与任务循环：截图 → 判断 → 动作 → 断言，带重试与预算
+2. 分辨率参数化：描述符里 1320×2232 仍硬编码
+3. 备忘录 7 步改写成真正的自动任务（当前 selftest 只做翻页与内容断言，不碰 App）
+4. 锁屏链路：有意留给人（不保存、不自动输入 PIN）

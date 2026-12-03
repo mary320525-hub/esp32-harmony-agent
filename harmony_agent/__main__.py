@@ -112,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "status":
             _print({"config": {"target": dev.cfg.target, "com": dev.cfg.com,
-                               "input_mode": dev.cfg.board_module and dev.input_mode},
+                               "input_mode": dev.input_mode},
                     "status": dev.status()})
             return 0
 
