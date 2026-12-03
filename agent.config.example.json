@@ -1,0 +1,13 @@
+{
+  "_comment": "Copy to agent.config.json and edit. Environment variables (WB_* / HARMONY_*) override this file; command line arguments override both. Every field is optional: missing values are auto-detected.",
+
+  "hdc": "E:\\Tools\\HapInstaller\\Release\\data\\flutter_assets\\assets\\windows\\hdc.exe",
+  "target": "192.168.1.104:34013",
+  "com": "COM9",
+  "python": "E:\\Projects\\esptool-env\\Scripts\\python.exe",
+
+  "shots_dir": "",
+  "screen_w": 1320,
+  "screen_h": 2232,
+  "obs_ttl": 60
+}

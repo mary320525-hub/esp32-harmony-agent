@@ -79,7 +79,7 @@ _t = None
 _k = None
 
 
-def init(verbose=True):
+def init(verbose=True, wait_ms=20000):
     global _t, _k
     t = TouchScreen()
     k = KeyboardInterface()
@@ -92,7 +92,7 @@ def init(verbose=True):
            serial_str="s3-combo-01")
     t0 = time.ticks_ms()
     while (not t.is_open() or not k.is_open()) and \
-            time.ticks_diff(time.ticks_ms(), t0) < 20000:
+            time.ticks_diff(time.ticks_ms(), t0) < wait_ms:
         time.sleep_ms(100)
     ok = t.is_open() and k.is_open()
     if verbose:
@@ -107,6 +107,35 @@ def _need():
     if _t is None or _k is None:
         raise RuntimeError("combo.init() failed or not called")
     return _t, _k
+
+
+def status():
+    """True when both interfaces are still enumerated and open."""
+    try:
+        return bool(_t is not None and _k is not None
+                    and _t.is_open() and _k.is_open())
+    except Exception:
+        return False
+
+
+def ensure(verbose=False, wait_ms=20000):
+    """Reuse the boot-time device when it is alive, otherwise initialise once.
+
+    Called from boot.py so that host commands never pay for re-enumeration
+    (~2.4s) and never clear the phone's IME composition buffer.
+    """
+    if status():
+        return True
+    return init(verbose=verbose, wait_ms=wait_ms)
+
+
+def release():
+    """Lift a possibly pressed finger so the phone is never left stuck."""
+    if _t is not None:
+        try:
+            _t.report(False, 660, 1100)
+        except Exception:
+            pass
 
 
 def tap(x, y, hold_ms=90):

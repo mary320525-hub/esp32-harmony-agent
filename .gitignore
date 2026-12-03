@@ -29,6 +29,17 @@ config.local.*
 *.local
 screen.jpeg
 verify.json
+agent.config.json
+!agent.config.example.json
+history.jsonl
+
+# ---- board backups contain on-device secrets (Wi-Fi credentials) ----
+.board-backup/
+
+# ---- agent runtime artefacts ----
+.agent/
+.harmony-agent/
+shots/
 
 # ---- OS / editor ----
 Thumbs.db
